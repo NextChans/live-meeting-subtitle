@@ -3,7 +3,7 @@
  * 정적 웹 앱 (빌드 없음): GitHub Pages / Vercel 에서 그대로 동작
  *
  *  · 음성 인식  : Web Speech API (마이크) / OpenAI whisper-1 (탭 오디오, 4초 청크)
- *  · 한국어 번역 : OpenAI gpt-4o-mini / Google Gemini gemini-2.0-flash
+ *  · 한국어 번역 : OpenAI gpt-4o-mini / Google Gemini gemini-3.6-flash
  *                  / 무료 공개 번역(MyMemory) / 원문만 보기
  *  · API 키는 브라우저 localStorage 에만 저장됩니다.
  * ============================================================ */
@@ -30,21 +30,27 @@
   });
 
   const VALID_ENGINES = ['auto', 'openai', 'gemini', 'mymemory', 'none'];
-  const ENGINE_NAMES = {
-    openai: 'OpenAI · gpt-4o-mini',
-    gemini: 'Gemini · gemini-2.0-flash',
-    mymemory: '무료 번역 (MyMemory)',
-    none: '원문만 보기',
-  };
 
-  const OPENAI_MODEL = 'gpt-4o-mini';
-  const WHISPER_MODEL = 'whisper-1';
-  const GEMINI_MODEL = 'gemini-2.0-flash';
+  // 모델 목록: 앞의 모델을 먼저 쓰고, 제공자가 모델을 종료해 "model not found" 오류가 나면
+  // 자동으로 다음 모델로 넘어가서 기억합니다.
+  //  · OpenAI 번역: gpt-4o-mini (2027-01-14 종료 예정) → gpt-6-luna (OpenAI 권장 대체 모델)
+  //  · Whisper    : whisper-1 (2027-02-26 종료 예정) → gpt-transcribe (OpenAI 권장 대체 모델)
+  //  · Gemini 번역: gemini-2.0-flash 는 2026-06-01 종료되어, 공식 권장 대체 모델인 gemini-3.6-flash 부터 사용
+  const OPENAI_TRANSLATE_MODELS = ['gpt-4o-mini', 'gpt-6-luna'];
+  const WHISPER_MODELS = ['whisper-1', 'gpt-transcribe'];
+  const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  let openaiTranslateModelIndex = 0;
+  let whisperModelIndex = 0;
+  let geminiModelIndex = 0;
+
   const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
   const OPENAI_TRANSCRIBE_URL = 'https://api.openai.com/v1/audio/transcriptions';
-  const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
+  const GEMINI_URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const MYMEMORY_URL = 'https://api.mymemory.translated.net/get';
   const MEMORY_MAX_CHARS = 450;
+
+  const WHISPER_PROMPT_EN = 'Payment gateway, merchant acquiring, settlement, interchange fee, chargeback business meeting.';
+  const WHISPER_PROMPT_JA = '決済代行、加盟店、精算、手数料、チャージバックに関するビジネス会議。';
 
   // 탭 오디오(Whisper) 모드 설정
   const WHISPER_CHUNK_SECONDS = 4;       // 4초 단위 오디오 청크
@@ -174,9 +180,19 @@
     }
   }
 
+  function engineName(engine) {
+    switch (engine) {
+      case 'openai': return 'OpenAI · ' + OPENAI_TRANSLATE_MODELS[openaiTranslateModelIndex];
+      case 'gemini': return 'Gemini · ' + GEMINI_MODELS[geminiModelIndex];
+      case 'mymemory': return '무료 번역 (MyMemory)';
+      case 'none': return '원문만 보기';
+      default: return '';
+    }
+  }
+
   function activeEngineLabel() {
     const s = state.settings;
-    let label = ENGINE_NAMES[state.activeEngine] || ENGINE_NAMES.none;
+    let label = engineName(state.activeEngine) || '원문만 보기';
     if (s.engine === 'openai' && !hasOpenAIKey()) label += ' · OpenAI 키 미입력';
     if (s.engine === 'gemini' && !hasGeminiKey()) label += ' · Gemini 키 미입력';
     return label;
@@ -212,29 +228,31 @@
     return t;
   }
 
-  async function openAIError(res) {
-    let detail = '';
+  async function readErrorDetail(res) {
     try {
       const j = await res.json();
-      detail = (j && j.error && j.error.message) || '';
-    } catch (_) { /* ignore */ }
-    if (res.status === 401) return appError('OpenAI API 키가 올바르지 않습니다. (401)', 'openai-auth');
-    if (res.status === 403) return appError('OpenAI 접근이 거부되었습니다. (403)', 'openai-auth');
-    if (res.status === 429) return appError('OpenAI 요청 한도 또는 크레딧을 확인해 주세요. (429)', 'openai-quota');
-    if (res.status === 400 && /model/i.test(detail)) return appError('OpenAI 모델 오류: ' + detail.slice(0, 120), 'openai-api');
-    return appError('OpenAI 오류 (' + res.status + ')' + (detail ? ': ' + detail.slice(0, 120) : ''), 'openai-api');
+      return (j && j.error && j.error.message) || '';
+    } catch (_) { return ''; }
   }
 
-  async function geminiError(res) {
-    let detail = '';
-    try {
-      const j = await res.json();
-      detail = (j && j.error && j.error.message) || '';
-    } catch (_) { /* ignore */ }
-    if (res.status === 400 && /API key/i.test(detail)) return appError('Gemini API 키가 올바르지 않습니다. (400)', 'gemini-auth');
-    if (res.status === 401 || res.status === 403) return appError('Gemini API 키가 올바르지 않거나 권한이 없습니다. (' + res.status + ')', 'gemini-auth');
-    if (res.status === 429) return appError('Gemini 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요. (429)', 'gemini-quota');
-    return appError('Gemini 오류 (' + res.status + ')' + (detail ? ': ' + detail.slice(0, 120) : ''), 'gemini-api');
+  function isModelUnavailable(status, detail) {
+    if (status === 404) return true;
+    if (status !== 400) return false;
+    return /model|not found|not supported|deprecated|shut ?down|sunset|retired|no longer/i.test(detail || '');
+  }
+
+  function openAIErrorFrom(status, detail) {
+    if (status === 401) return appError('OpenAI API 키가 올바르지 않습니다. (401)', 'openai-auth');
+    if (status === 403) return appError('OpenAI 접근이 거부되었습니다. (403)', 'openai-auth');
+    if (status === 429) return appError('OpenAI 요청 한도 또는 크레딧을 확인해 주세요. (429)', 'openai-quota');
+    return appError('OpenAI 오류 (' + status + ')' + (detail ? ': ' + detail.slice(0, 140) : ''), 'openai-api');
+  }
+
+  function geminiErrorFrom(status, detail) {
+    if (status === 400 && /API key/i.test(detail)) return appError('Gemini API 키가 올바르지 않습니다. (400)', 'gemini-auth');
+    if (status === 401 || status === 403) return appError('Gemini API 키가 올바르지 않거나 권한이 없습니다. (' + status + ')', 'gemini-auth');
+    if (status === 429) return appError('Gemini 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요. (429)', 'gemini-quota');
+    return appError('Gemini 오류 (' + status + ')' + (detail ? ': ' + detail.slice(0, 140) : ''), 'gemini-api');
   }
 
   async function translateWithOpenAI(entry) {
@@ -248,25 +266,42 @@
     }
     messages.push({ role: 'user', content: entry.original });
 
-    let res;
-    try {
-      res = await fetch(OPENAI_CHAT_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + key,
-        },
-        body: JSON.stringify({ model: OPENAI_MODEL, temperature: 0.2, messages }),
-      });
-    } catch (_) {
-      throw appError('OpenAI 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
+    let lastError = null;
+    for (let i = openaiTranslateModelIndex; i < OPENAI_TRANSLATE_MODELS.length; i++) {
+      const model = OPENAI_TRANSLATE_MODELS[i];
+      const payload = { model, messages };
+      if (model === 'gpt-4o-mini') payload.temperature = 0.2;
+      else payload.reasoning_effort = 'none'; // 최신 모델은 자막용으로 추론을 끔
+
+      let res;
+      try {
+        res = await fetch(OPENAI_CHAT_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + key,
+          },
+          body: JSON.stringify(payload),
+        });
+      } catch (_) {
+        throw appError('OpenAI 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
+      }
+      if (res.ok) {
+        openaiTranslateModelIndex = i;
+        const data = await res.json();
+        const raw = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        const cleaned = cleanTranslation(raw);
+        if (!cleaned) throw appError('OpenAI 번역 결과가 비어 있습니다.', 'empty');
+        return cleaned;
+      }
+      const detail = await readErrorDetail(res);
+      if (isModelUnavailable(res.status, detail) && i < OPENAI_TRANSLATE_MODELS.length - 1) {
+        lastError = openAIErrorFrom(res.status, detail);
+        continue; // 모델이 종료되었으면 다음 모델로 자동 전환
+      }
+      throw openAIErrorFrom(res.status, detail);
     }
-    if (!res.ok) throw await openAIError(res);
-    const data = await res.json();
-    const raw = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    const cleaned = cleanTranslation(raw);
-    if (!cleaned) throw appError('OpenAI 번역 결과가 비어 있습니다.', 'empty');
-    return cleaned;
+    throw lastError || appError('OpenAI 번역 모델을 사용할 수 없습니다.', 'openai-api');
   }
 
   async function translateWithGemini(entry) {
@@ -290,34 +325,47 @@
       generationConfig: { temperature: 0.2, maxOutputTokens: 1024 },
     };
 
-    let res;
-    try {
-      res = await fetch(GEMINI_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': key,
-        },
-        body: JSON.stringify(body),
-      });
-    } catch (_) {
-      throw appError('Gemini 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
-    }
-    if (!res.ok) throw await geminiError(res);
-    const data = await res.json();
-    const cand = data && data.candidates && data.candidates[0];
-    const parts = cand && cand.content && cand.content.parts;
-    const raw = Array.isArray(parts) ? parts.map((p) => (p && p.text) || '').join('') : '';
-    const cleaned = cleanTranslation(raw);
-    if (!cleaned) {
-      const blocked = data && data.promptFeedback && data.promptFeedback.blockReason;
-      if (blocked) throw appError('Gemini가 요청을 차단했습니다: ' + blocked, 'gemini-blocked');
-      if (cand && cand.finishReason && cand.finishReason !== 'STOP') {
-        throw appError('Gemini 응답이 중단되었습니다: ' + cand.finishReason, 'gemini-api');
+    let lastError = null;
+    for (let i = geminiModelIndex; i < GEMINI_MODELS.length; i++) {
+      const model = GEMINI_MODELS[i];
+      let res;
+      try {
+        res = await fetch(GEMINI_URL_BASE + model + ':generateContent', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key,
+          },
+          body: JSON.stringify(body),
+        });
+      } catch (_) {
+        throw appError('Gemini 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
       }
-      throw appError('Gemini 번역 결과가 비어 있습니다.', 'empty');
+      if (res.ok) {
+        geminiModelIndex = i;
+        const data = await res.json();
+        const cand = data && data.candidates && data.candidates[0];
+        const parts = cand && cand.content && cand.content.parts;
+        const raw = Array.isArray(parts) ? parts.map((p) => (p && p.text) || '').join('') : '';
+        const cleaned = cleanTranslation(raw);
+        if (!cleaned) {
+          const blocked = data && data.promptFeedback && data.promptFeedback.blockReason;
+          if (blocked) throw appError('Gemini가 요청을 차단했습니다: ' + blocked, 'gemini-blocked');
+          if (cand && cand.finishReason && cand.finishReason !== 'STOP') {
+            throw appError('Gemini 응답이 중단되었습니다: ' + cand.finishReason, 'gemini-api');
+          }
+          throw appError('Gemini 번역 결과가 비어 있습니다.', 'empty');
+        }
+        return cleaned;
+      }
+      const detail = await readErrorDetail(res);
+      if (isModelUnavailable(res.status, detail) && i < GEMINI_MODELS.length - 1) {
+        lastError = geminiErrorFrom(res.status, detail);
+        continue; // 모델이 종료되었으면 다음 모델로 자동 전환
+      }
+      throw geminiErrorFrom(res.status, detail);
     }
-    return cleaned;
+    throw lastError || appError('Gemini 번역 모델을 사용할 수 없습니다.', 'gemini-api');
   }
 
   function splitForMyMemory(text) {
@@ -1073,54 +1121,81 @@
     if (!key) throw appError('OpenAI API 키가 없습니다.', 'openai-auth');
 
     const lang = state.lang;
-    const form = new FormData();
-    form.append('file', wavBlob, 'chunk.wav');
-    form.append('model', WHISPER_MODEL);
-    form.append('response_format', 'verbose_json');
-    form.append('temperature', '0');
-    if (lang === 'en-US') {
-      form.append('language', 'en');
-      form.append('prompt', 'Payment gateway, merchant acquiring, settlement, interchange fee, chargeback business meeting.');
-    } else if (lang === 'ja-JP') {
-      form.append('language', 'ja');
-      form.append('prompt', '決済代行、加盟店、精算、手数料、チャージバックに関するビジネス会議。');
+    let lastError = null;
+
+    for (let i = whisperModelIndex; i < WHISPER_MODELS.length; i++) {
+      const model = WHISPER_MODELS[i];
+      const form = new FormData();
+      form.append('file', wavBlob, 'chunk.wav');
+      form.append('model', model);
+
+      if (model === 'whisper-1') {
+        form.append('response_format', 'verbose_json');
+        form.append('temperature', '0');
+        if (lang === 'en-US') {
+          form.append('language', 'en');
+          form.append('prompt', WHISPER_PROMPT_EN);
+        } else if (lang === 'ja-JP') {
+          form.append('language', 'ja');
+          form.append('prompt', WHISPER_PROMPT_JA);
+        }
+        // lang === 'auto' → language 파라미터를 보내지 않아 Whisper가 자동 감지
+      } else {
+        // gpt-transcribe: json 응답 + languages 배열 + 통합 프롬프트
+        form.append('response_format', 'json');
+        if (lang === 'en-US') form.append('languages[]', 'en');
+        else if (lang === 'ja-JP') form.append('languages[]', 'ja');
+        form.append('prompt', lang === 'ja-JP' ? WHISPER_PROMPT_JA : WHISPER_PROMPT_EN);
+      }
+
+      let res;
+      try {
+        res = await fetch(OPENAI_TRANSCRIBE_URL, {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + key },
+          body: form,
+        });
+      } catch (_) {
+        throw appError('Whisper 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
+      }
+      if (!res.ok) {
+        const detail = await readErrorDetail(res);
+        if (isModelUnavailable(res.status, detail) && i < WHISPER_MODELS.length - 1) {
+          lastError = openAIErrorFrom(res.status, detail);
+          continue; // whisper-1 이 종료되었으면 gpt-transcribe 로 자동 전환
+        }
+        throw openAIErrorFrom(res.status, detail);
+      }
+      whisperModelIndex = i;
+
+      let data;
+      try { data = await res.json(); } catch (_) { throw appError('Whisper 응답을 해석하지 못했습니다.', 'openai-api'); }
+
+      let text = '';
+      if (Array.isArray(data.segments) && data.segments.length) {
+        // 무음 구간에서 Whisper가 만들어내는 환각 문장을 걸러냄
+        text = data.segments
+          .filter((seg) => !seg || typeof seg.no_speech_prob !== 'number' || seg.no_speech_prob < 0.7)
+          .map((seg) => (seg && seg.text) || '')
+          .join(' ');
+      } else {
+        text = data.text || '';
+      }
+      text = text.replace(/\s+/g, ' ').trim();
+      // "[Music]" "(박수)" 같은 비발화 표기 제거
+      if (!text || /^[\[\(（].*[\]\)）]$/.test(text)) return { text: '', lang: 'EN' };
+
+      let detected = String(data.language || '').toLowerCase();
+      if (!detected && Array.isArray(data.languages) && data.languages.length) {
+        detected = String((data.languages[0] && data.languages[0].code) || '').toLowerCase();
+      }
+      let langLabel = lang === 'ja-JP' ? 'JA' : 'EN';
+      if (detected.includes('japan') || detected === 'ja' || detected.indexOf('ja-') === 0 || /[\u3040-\u30ff]/.test(text)) langLabel = 'JA';
+      else if (detected.includes('english') || detected === 'en' || detected.indexOf('en-') === 0) langLabel = 'EN';
+      return { text, lang: langLabel };
     }
-    // lang === 'auto' → language 파라미터를 보내지 않아 Whisper가 자동 감지
 
-    let res;
-    try {
-      res = await fetch(OPENAI_TRANSCRIBE_URL, {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + key },
-        body: form,
-      });
-    } catch (_) {
-      throw appError('Whisper 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
-    }
-    if (!res.ok) throw await openAIError(res);
-
-    let data;
-    try { data = await res.json(); } catch (_) { throw appError('Whisper 응답을 해석하지 못했습니다.', 'openai-api'); }
-
-    let text = '';
-    if (Array.isArray(data.segments) && data.segments.length) {
-      // 무음 구간에서 Whisper가 만들어내는 환각 문장을 걸러냄
-      text = data.segments
-        .filter((seg) => !seg || typeof seg.no_speech_prob !== 'number' || seg.no_speech_prob < 0.7)
-        .map((seg) => (seg && seg.text) || '')
-        .join(' ');
-    } else {
-      text = data.text || '';
-    }
-    text = text.replace(/\s+/g, ' ').trim();
-    // "[Music]" "(박수)" 같은 비발화 표기 제거
-    if (!text || /^[\[\(（].*[\]\)）]$/.test(text)) return { text: '', lang: 'EN' };
-
-    const detected = String(data.language || '').toLowerCase();
-    let langLabel = lang === 'ja-JP' ? 'JA' : 'EN';
-    if (detected.includes('japan') || /[\u3040-\u30ff]/.test(text)) langLabel = 'JA';
-    else if (detected.includes('english')) langLabel = 'EN';
-    return { text, lang: langLabel };
+    throw lastError || appError('Whisper 인식 모델을 사용할 수 없습니다.', 'openai-api');
   }
 
   function stopTabAudio() {
@@ -1241,7 +1316,7 @@
       };
       const out = await translateEntryWith(engine, sample);
       el.testResult.dataset.state = 'ok';
-      el.testResult.textContent = '✓ ' + ENGINE_NAMES[engine] + ' — “' + out + '”';
+      el.testResult.textContent = '✓ ' + engineName(engine) + ' — “' + out + '”';
     } catch (err) {
       el.testResult.dataset.state = 'error';
       el.testResult.textContent = '✗ ' + ((err && err.message) || '테스트 번역에 실패했습니다.');

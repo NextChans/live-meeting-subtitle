@@ -4,8 +4,8 @@
 PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료·차지백 등)에 맞춘 번역을 지원하며, 빌드 과정 없이 브라우저에서 바로 동작합니다.
 
 - **저장소**: https://github.com/NextChans/live-meeting-subtitle
-- **GitHub Pages (바로 접속)**: https://nextchans.github.io/live-meeting-subtitle/
 - **Vercel 배포 (주 배포 경로)**: Vercel 대시보드에서 이 저장소를 Import하면 별도 빌드 설정 없이(0-config 정적 배포) 그대로 배포됩니다. → [Vercel에서 Import](https://vercel.com/new/clone?repository-url=https://github.com/NextChans/live-meeting-subtitle)
+- **GitHub Pages (참고용)**: 저장소 **Settings → Pages → Source: Deploy from a branch → `main` / `(root)` → Save** 로 켜면 https://nextchans.github.io/live-meeting-subtitle/ 에서 동일하게 동작합니다. (GitHub 저장소에 포함된 `vercel.json`은 Pages에 영향 없음)
 
 > PC(Chrome / Edge)에서는 화상회의 창 옆에 나란히 띄워 두고, iPhone(Safari)에서는 마이크를 들고 다니며 사용할 수 있습니다.
 
@@ -17,7 +17,7 @@ PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료�
 | --- | --- |
 | 🎙 **마이크 실시간 인식** | Web Speech API(`SpeechRecognition` / `webkitSpeechRecognition`, `continuous=true`, `interimResults=true`)로 말하는 중인 원문(interim)과 확정 문장을 실시간 표시 |
 | 🖥 **탭 오디오(Whisper) 모드** | PC Chrome/Edge + OpenAI 키가 있으면 `getDisplayMedia({audio:true, video:true})`로 **화상회의 탭 소리를 직접 캡처**해 4초 단위 오디오 청크를 `whisper-1`로 인식 (언어 자동 감지 지원) |
-| 🇰🇷 **한국어 번역 4가지** | OpenAI `gpt-4o-mini` / Google Gemini `gemini-2.0-flash` / 무료 공개 번역 MyMemory(키 불필요) / 원문만 보기 |
+| 🇰🇷 **한국어 번역 4가지** | OpenAI `gpt-4o-mini` / Google Gemini `gemini-3.6-flash` / 무료 공개 번역 MyMemory(키 불필요) / 원문만 보기 |
 | 🖥 **라이브 자막** | 현재 말하는 원문 + 가장 최근 한국어 번역을 초대형 폰트로 표시. 글자 크기 **보통/크게/초대형**, 원문 표시 **켬/끔** |
 | 📜 **대화 로그** | 시간(HH:MM:SS) · 언어 배지(EN/JA) · 원문 · 한국어 번역이 카드로 쌓이고 자동 스크롤. 실패한 번역은 카드에서 **다시 시도** |
 | 📤 **회의록 내보내기** | 전체 대화 **복사**, **`.md` / `.txt` 파일 다운로드**, 로그 비우기 |
@@ -30,7 +30,7 @@ PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료�
 
 ### 1) API 키 없이 바로 쓰기 (가장 빠른 시작)
 
-1. Chrome · Edge · Safari 최신 버전(PC/iPhone 모두)에서 **https://nextchans.github.io/live-meeting-subtitle/** 또는 Vercel 배포 URL을 엽니다.
+1. Chrome · Edge · Safari 최신 버전(PC/iPhone 모두)에서 Vercel 배포 URL(또는 위 GitHub Pages URL)을 엽니다.
 2. 언어에서 **English** 또는 **日本語**를 고르고 **▶ 자막 시작**을 누릅니다.
 3. 주소창에 뜨는 **마이크 권한을 허용**하면 말하는 내용이 원문(interim) → 한국어 자막으로 표시됩니다.
 4. 번역은 **무료 공개 번역(MyMemory)** 이 자동으로 사용되고, 모든 대화가 오른쪽(모바일은 아래) 로그에 카드로 쌓입니다.
@@ -45,7 +45,8 @@ PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료�
 4. **번역 테스트** 버튼으로 연결을 확인할 수 있습니다.
 
 - **OpenAI** 키 하나로 `gpt-4o-mini` 번역과 탭 오디오 `whisper-1` 인식이 **함께** 사용됩니다.
-- **Gemini** 키는 `gemini-2.0-flash` 번역에 사용됩니다.
+- **Gemini** 키는 `gemini-3.6-flash` 번역에 사용됩니다. (기존 `gemini-2.0-flash`는 Google이 2026-06-01에 종료해, 공식 권장 대체 모델인 `gemini-3.6-flash`를 사용합니다. 사용할 수 없으면 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 로 자동 전환됩니다)
+- **모델 자동 전환**: `gpt-4o-mini`는 2027-01-14, `whisper-1`은 2027-02-26 종료 예정입니다. 제공자가 모델을 종료해 오류를 돌려주면 앱이 `gpt-6-luna`(번역) · `gpt-transcribe`(탭 오디오 인식)로 자동 전환해 계속 동작합니다.
 - 두 엔진 모두 직전 2개 문장의 맥락과 결제·핀테크 용어집(가맹점, 매입사, 정산, 교환수수료, 차지백 등)을 프롬프트에 반영해 자연스러운 한국어 자막을 만듭니다.
 - 키는 이 브라우저의 `localStorage`에만 저장되며, 번역 요청은 브라우저에서 OpenAI / Google로 **직접** 전송됩니다.
 
@@ -102,7 +103,7 @@ Zoom · Google Meet · Microsoft Teams 등 **PC 화상회의의 상대방 소리
 
 루트의 `vercel.json`은 0-config 정적 배포와 호환되는 최소 설정만 담고 있습니다: `cleanUrls`와 보안/캐시 헤더(`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` — 마이크·화면 공유 허용, `Cache-Control` 재검증).
 
-### GitHub Pages (참고용 활성화)
+### GitHub Pages (참고용)
 
 - 저장소 **Settings → Pages**에서 Source를 **Deploy from a branch → `main` / `(root)`**로 지정하면 https://nextchans.github.io/live-meeting-subtitle/ 에서 동일하게 동작합니다.
 - Pages와 Vercel 모두 HTTPS를 제공하므로 마이크(`getUserMedia`)와 화면 공유(`getDisplayMedia`)가 정상 동작합니다. (로컬에서 쓸 때도 `localhost`가 아니면 HTTPS가 필요합니다)
@@ -126,7 +127,7 @@ live-meeting-subtitle/
 
 - **API 키 저장 위치**: 입력한 키는 이 브라우저의 `localStorage`에만 저장됩니다. 이 앱에는 백엔드가 없으며 키를 어디로도 전송하지 않습니다. 번역·인식 요청은 브라우저에서 OpenAI / Google / MyMemory API로 직접 전송됩니다.
 - **공용 PC 주의**: 다른 사람과 함께 쓰는 컴퓨터에서는 사용 후 **설정 → 저장된 키 삭제**를 눌러 주세요.
-- **사용량 과금**: OpenAI(`gpt-4o-mini`, `whisper-1`) · Gemini(`gemini-2.0-flash`) API는 각 계정의 사용량만큼 요금이 발생합니다. 탭 오디오 모드는 4초마다 청크를 전송하므로 마이크 모드보다 사용량이 많습니다.
+- **사용량 과금**: OpenAI(`gpt-4o-mini`, `whisper-1`) · Gemini(`gemini-3.6-flash`) API는 각 계정의 사용량만큼 요금이 발생합니다. 탭 오디오 모드는 4초마다 청크를 전송하므로 마이크 모드보다 사용량이 많습니다.
 - **무료 번역(MyMemory)**: 별도 키 없이 쓸 수 있지만 일일 무료 사용량 한도가 있고, 결제·금융 전문 용어 정확도가 낮습니다. 한도를 초과하면 카드에 "번역 실패"가 표시되며, 설정에서 OpenAI/Gemini 키를 입력하면 계속 번역됩니다.
 - **음성 인식 품질**: 마이크 모드(Web Speech API)는 Chrome에서는 인터넷 연결이 필요하고, 조용한 환경일수록 정확합니다. 탭 오디오 모드(Whisper)는 회의 오디오를 직접 받아 더 깨끗한 인식이 가능합니다.
 

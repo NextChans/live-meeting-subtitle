@@ -121,7 +121,7 @@
         <select id="engineSelect">
           <option value="auto">자동 — 키가 있으면 고정확도 AI 번역</option>
           <option value="openai">OpenAI · gpt-4o-mini</option>
-          <option value="gemini">Google Gemini · gemini-2.0-flash</option>
+          <option value="gemini">Google Gemini · gemini-3.6-flash</option>
           <option value="mymemory">무료 공개 번역 · MyMemory (키 불필요)</option>
           <option value="none">원문만 보기 (번역 안 함)</option>
         </select>
@@ -134,7 +134,7 @@
           <input id="openaiKeyInput" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="openaiHelp">
           <button type="button" class="ghost-btn" data-reveal="openaiKeyInput" aria-label="OpenAI 키 보기">보기</button>
         </div>
-        <p class="field-help" id="openaiHelp">gpt-4o-mini 번역과 화상회의 탭 오디오(whisper-1) 인식에 함께 사용됩니다. · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">키 발급</a></p>
+        <p class="field-help" id="openaiHelp">gpt-4o-mini 번역과 화상회의 탭 오디오(whisper-1) 인식에 함께 사용됩니다. 모델이 종료되면 최신 모델(gpt-6-luna · gpt-transcribe)로 자동 전환됩니다. · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">키 발급</a></p>
       </div>
 
       <div class="field">
@@ -143,7 +143,7 @@
           <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="geminiHelp">
           <button type="button" class="ghost-btn" data-reveal="geminiKeyInput" aria-label="Gemini 키 보기">보기</button>
         </div>
-        <p class="field-help" id="geminiHelp">gemini-2.0-flash로 결제·핀테크 비즈니스 문맥에 맞는 한국어 번역을 합니다. · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></p>
+        <p class="field-help" id="geminiHelp">gemini-3.6-flash로 결제·핀테크 비즈니스 문맥에 맞는 한국어 번역을 합니다. (기존 gemini-2.0-flash는 2026-06-01 종료되어 공식 대체 모델을 사용합니다) · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></p>
       </div>
 
       <label class="check-row">
