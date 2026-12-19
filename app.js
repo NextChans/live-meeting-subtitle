@@ -39,7 +39,7 @@
   const OPENAI_TRANSLATE_MODELS = ['gpt-4o-mini', 'gpt-6-luna'];
   const WHISPER_MODELS = ['whisper-1', 'gpt-transcribe'];
   const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const GEMINI_INTERACTIONS_MODELS = ['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash'];
+  const GEMINI_INTERACTIONS_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.5-flash-lite'];
   const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
   let geminiInteractionsModelIndex = 0;
   let openaiTranslateModelIndex = 0;
@@ -318,6 +318,26 @@
     return /^AQ\./i.test(key || '');
   }
 
+  function extractInteractionsText(data) {
+    if (!data || typeof data !== 'object') return '';
+    if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
+    if (typeof data.text === 'string' && data.text.trim()) return data.text;
+    const chunks = [];
+    const readPart = (p) => {
+      if (!p) return;
+      if (typeof p === 'string') { chunks.push(p); return; }
+      if (p.type === 'thought') return;
+      if (typeof p.text === 'string') chunks.push(p.text);
+      if (typeof p.content === 'string') chunks.push(p.content);
+      else if (p.content && Array.isArray(p.content.parts)) p.content.parts.forEach(readPart);
+      if (Array.isArray(p.parts)) p.parts.forEach(readPart);
+    };
+    if (Array.isArray(data.outputs)) data.outputs.forEach(readPart);
+    if (!chunks.length && data.output) readPart(data.output);
+    if (!chunks.length && Array.isArray(data.candidates) && data.candidates[0]) readPart(data.candidates[0]);
+    return chunks.join('');
+  }
+
   async function translateWithGeminiInteractions(entry, key, input) {
     const bodyBase = {
       input: TRANSLATE_SYSTEM_PROMPT + '\n\n' + input,
@@ -340,19 +360,18 @@
         throw appError('Gemini Interactions 서버에 연결하지 못했습니다 (' + reason + ').', 'network');
       }
       if (res.ok) {
-        geminiInteractionsModelIndex = i;
         const data = await res.json();
-        let raw = '';
-        if (typeof data.output_text === 'string' && data.output_text) {
-          raw = data.output_text;
-        } else if (Array.isArray(data.outputs)) {
-          raw = data.outputs
-            .filter((o) => o && (o.type === 'text' || typeof o.text === 'string') && o.type !== 'thought')
-            .map((o) => o.text || '')
-            .join('');
-        }
+        const raw = extractInteractionsText(data);
         const cleaned = cleanTranslation(raw);
-        if (!cleaned) throw appError('Gemini 번역 결과가 비어 있습니다.', 'empty');
+        if (!cleaned) {
+          const preview = JSON.stringify(data).slice(0, 160);
+          if (i < GEMINI_INTERACTIONS_MODELS.length - 1) {
+            lastError = appError('Gemini 번역 결과가 비어 있습니다 (' + model + ': ' + preview + ')', 'empty');
+            continue;
+          }
+          throw appError('Gemini 번역 결과가 비어 있습니다 (' + model + ': ' + preview + ')', 'empty');
+        }
+        geminiInteractionsModelIndex = i;
         return cleaned;
       }
       const detail = await readErrorDetail(res);
