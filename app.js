@@ -39,7 +39,7 @@
   const OPENAI_TRANSLATE_MODELS = ['gpt-4o-mini', 'gpt-6-luna'];
   const WHISPER_MODELS = ['whisper-1', 'gpt-transcribe'];
   const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const GEMINI_INTERACTIONS_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.5-flash-lite'];
+  const GEMINI_INTERACTIONS_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-helium'];
   const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
   let geminiInteractionsModelIndex = 0;
   let openaiTranslateModelIndex = 0;
@@ -329,10 +329,12 @@
       if (p.type === 'thought') return;
       if (typeof p.text === 'string') chunks.push(p.text);
       if (typeof p.content === 'string') chunks.push(p.content);
+      else if (Array.isArray(p.content)) p.content.forEach(readPart);
       else if (p.content && Array.isArray(p.content.parts)) p.content.parts.forEach(readPart);
       if (Array.isArray(p.parts)) p.parts.forEach(readPart);
     };
-    if (Array.isArray(data.outputs)) data.outputs.forEach(readPart);
+    if (Array.isArray(data.steps)) data.steps.forEach(readPart);
+    if (!chunks.length && Array.isArray(data.outputs)) data.outputs.forEach(readPart);
     if (!chunks.length && data.output) readPart(data.output);
     if (!chunks.length && Array.isArray(data.candidates) && data.candidates[0]) readPart(data.candidates[0]);
     return chunks.join('');
