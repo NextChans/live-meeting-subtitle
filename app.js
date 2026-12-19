@@ -39,8 +39,9 @@
   const OPENAI_TRANSLATE_MODELS = ['gpt-4o-mini', 'gpt-6-luna'];
   const WHISPER_MODELS = ['whisper-1', 'gpt-transcribe'];
   const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const GEMINI_INTERACTIONS_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-helium'];
-  const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+  const GEMINI_INTERACTIONS_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-helium'];
+  const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'];
+  const FETCH_TIMEOUT_MS = 6500;
   let geminiInteractionsModelIndex = 0;
   let openaiTranslateModelIndex = 0;
   let whisperModelIndex = 0;
@@ -340,6 +341,16 @@
     return chunks.join('');
   }
 
+  async function fetchWithTimeout(url, options, timeoutMs = FETCH_TIMEOUT_MS) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      return await fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function translateWithGeminiInteractions(entry, key, input) {
     const bodyBase = {
       input: TRANSLATE_SYSTEM_PROMPT + '\n\n' + input,
@@ -349,7 +360,7 @@
       const model = GEMINI_INTERACTIONS_MODELS[i];
       let res;
       try {
-        res = await fetch(GEMINI_INTERACTIONS_URL, {
+        res = await fetchWithTimeout(GEMINI_INTERACTIONS_URL, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -358,7 +369,12 @@
           body: JSON.stringify({ model, ...bodyBase }),
         });
       } catch (err) {
-        const reason = err && err.message ? err.message : '네트워크 오류';
+        const isTimeout = err && err.name === 'AbortError';
+        if (i < GEMINI_INTERACTIONS_MODELS.length - 1) {
+          lastError = appError(isTimeout ? (model + ' 응답 시간 초과') : ('연결 오류: ' + (err && err.message ? err.message : '네트워크')), 'network');
+          continue;
+        }
+        const reason = isTimeout ? '응답 시간 초과(6.5초)' : (err && err.message ? err.message : '네트워크 오류');
         throw appError('Gemini Interactions 서버에 연결하지 못했습니다 (' + reason + ').', 'network');
       }
       if (res.ok) {
