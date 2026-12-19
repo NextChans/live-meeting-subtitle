@@ -4,7 +4,7 @@
 PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료·차지백 등)에 맞춘 번역을 지원하며, 빌드 과정 없이 브라우저에서 바로 동작합니다.
 
 - **저장소**: https://github.com/NextChans/live-meeting-subtitle
-- **Vercel 배포 (주 배포 경로)**: Vercel 대시보드에서 이 저장소를 Import하면 별도 빌드 설정 없이(0-config 정적 배포) 그대로 배포됩니다. → [Vercel에서 Import](https://vercel.com/new/clone?repository-url=https://github.com/NextChans/live-meeting-subtitle)
+- **Vercel 배포 (주 배포 경로, 라이브)**: https://live-meeting-subtitle.vercel.app/ — GitHub 저장소를 Import하면 별도 빌드 설정 없이(0-config 정적 배포) 그대로 배포됩니다. → [Vercel에서 Import](https://vercel.com/new/clone?repository-url=https://github.com/NextChans/live-meeting-subtitle)
 - **GitHub Pages (참고용)**: 저장소 **Settings → Pages → Source: Deploy from a branch → `main` / `(root)` → Save** 로 켜면 https://nextchans.github.io/live-meeting-subtitle/ 에서 동일하게 동작합니다. (GitHub 저장소에 포함된 `vercel.json`은 Pages에 영향 없음)
 
 > PC(Chrome / Edge)에서는 화상회의 창 옆에 나란히 띄워 두고, iPhone(Safari)에서는 마이크를 들고 다니며 사용할 수 있습니다.
@@ -30,7 +30,7 @@ PG·핀테크 비즈니스 문맥(가맹점·매입사·정산·교환수수료�
 
 ### 1) API 키 없이 바로 쓰기 (가장 빠른 시작)
 
-1. Chrome · Edge · Safari 최신 버전(PC/iPhone 모두)에서 Vercel 배포 URL(또는 위 GitHub Pages URL)을 엽니다.
+1. Chrome · Edge · Safari 최신 버전(PC/iPhone 모두)에서 Vercel 배포 URL(또는 GitHub Pages URL)을 엽니다.
 2. 언어에서 **English** 또는 **日本語**를 고르고 **▶ 자막 시작**을 누릅니다.
 3. 주소창에 뜨는 **마이크 권한을 허용**하면 말하는 내용이 원문(interim) → 한국어 자막으로 표시됩니다.
 4. 번역은 **무료 공개 번역(MyMemory)** 이 자동으로 사용되고, 모든 대화가 오른쪽(모바일은 아래) 로그에 카드로 쌓입니다.
