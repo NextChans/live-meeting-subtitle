@@ -38,7 +38,10 @@
   //  · Gemini 번역: gemini-2.0-flash 는 2026-06-01 종료되어, 공식 권장 대체 모델인 gemini-3.6-flash 부터 사용
   const OPENAI_TRANSLATE_MODELS = ['gpt-4o-mini', 'gpt-6-luna'];
   const WHISPER_MODELS = ['whisper-1', 'gpt-transcribe'];
-  const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+  const GEMINI_INTERACTIONS_MODELS = ['gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash'];
+  const GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+  let geminiInteractionsModelIndex = 0;
   let openaiTranslateModelIndex = 0;
   let whisperModelIndex = 0;
   let geminiModelIndex = 0;
@@ -183,7 +186,10 @@
   function engineName(engine) {
     switch (engine) {
       case 'openai': return 'OpenAI · ' + OPENAI_TRANSLATE_MODELS[openaiTranslateModelIndex];
-      case 'gemini': return 'Gemini · ' + GEMINI_MODELS[geminiModelIndex];
+      case 'gemini':
+        return 'Gemini · ' + (isInteractionsKey(sanitizeApiKey(state.settings.geminiKey))
+          ? GEMINI_INTERACTIONS_MODELS[geminiInteractionsModelIndex]
+          : GEMINI_MODELS[geminiModelIndex]);
       case 'mymemory': return '무료 번역 (MyMemory)';
       case 'none': return '원문만 보기';
       default: return '';
@@ -304,8 +310,63 @@
     throw lastError || appError('OpenAI 번역 모델을 사용할 수 없습니다.', 'openai-api');
   }
 
+  function sanitizeApiKey(raw) {
+    return String(raw || '').replace(/[^\x21-\x7E]/g, '');
+  }
+
+  function isInteractionsKey(key) {
+    return /^AQ\./i.test(key || '');
+  }
+
+  async function translateWithGeminiInteractions(entry, key, input) {
+    const bodyBase = {
+      input: TRANSLATE_SYSTEM_PROMPT + '\n\n' + input,
+    };
+    let lastError = null;
+    for (let i = geminiInteractionsModelIndex; i < GEMINI_INTERACTIONS_MODELS.length; i++) {
+      const model = GEMINI_INTERACTIONS_MODELS[i];
+      let res;
+      try {
+        res = await fetch(GEMINI_INTERACTIONS_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key,
+          },
+          body: JSON.stringify({ model, ...bodyBase }),
+        });
+      } catch (err) {
+        const reason = err && err.message ? err.message : '네트워크 오류';
+        throw appError('Gemini Interactions 서버에 연결하지 못했습니다 (' + reason + ').', 'network');
+      }
+      if (res.ok) {
+        geminiInteractionsModelIndex = i;
+        const data = await res.json();
+        let raw = '';
+        if (typeof data.output_text === 'string' && data.output_text) {
+          raw = data.output_text;
+        } else if (Array.isArray(data.outputs)) {
+          raw = data.outputs
+            .filter((o) => o && (o.type === 'text' || typeof o.text === 'string') && o.type !== 'thought')
+            .map((o) => o.text || '')
+            .join('');
+        }
+        const cleaned = cleanTranslation(raw);
+        if (!cleaned) throw appError('Gemini 번역 결과가 비어 있습니다.', 'empty');
+        return cleaned;
+      }
+      const detail = await readErrorDetail(res);
+      if (isModelUnavailable(res.status, detail) && i < GEMINI_INTERACTIONS_MODELS.length - 1) {
+        lastError = geminiErrorFrom(res.status, detail);
+        continue;
+      }
+      throw geminiErrorFrom(res.status, detail);
+    }
+    throw lastError || appError('Gemini Interactions 모델을 사용할 수 없습니다.', 'gemini-api');
+  }
+
   async function translateWithGemini(entry) {
-    const key = (state.settings.geminiKey || '').trim();
+    const key = sanitizeApiKey(state.settings.geminiKey);
     if (!key) throw appError('Gemini API 키가 설정에 없습니다.', 'gemini-auth');
 
     const context = getContextPairs(entry);
@@ -319,6 +380,10 @@
     }
     input += '[번역할 발화]\n' + entry.original;
 
+    if (isInteractionsKey(key)) {
+      return translateWithGeminiInteractions(entry, key, input);
+    }
+
     const body = {
       system_instruction: { parts: [{ text: TRANSLATE_SYSTEM_PROMPT }] },
       contents: [{ role: 'user', parts: [{ text: input }] }],
@@ -330,16 +395,16 @@
       const model = GEMINI_MODELS[i];
       let res;
       try {
-        res = await fetch(GEMINI_URL_BASE + model + ':generateContent', {
+        res = await fetch(GEMINI_URL_BASE + model + ':generateContent?key=' + encodeURIComponent(key), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-goog-api-key': key,
           },
           body: JSON.stringify(body),
         });
-      } catch (_) {
-        throw appError('Gemini 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.', 'network');
+      } catch (err) {
+        const reason = err && err.message ? err.message : '네트워크 오류';
+        throw appError('Gemini 서버에 연결하지 못했습니다 (' + reason + '). 네트워크나 광고/콘텐츠 차단기를 확인해 주세요.', 'network');
       }
       if (res.ok) {
         geminiModelIndex = i;
