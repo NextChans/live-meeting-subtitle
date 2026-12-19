@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko" data-theme="dark" data-font-size="normal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="해외 가맹점 미팅용 실시간 영어·일본어 → 한국어 자막 웹 앱. 마이크 또는 화상회의 탭 오디오(Whisper)를 인식해 큰 한국어 자막으로 보여줍니다.">
+  <meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="dark light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="미팅 자막">
+  <title>실시간 미팅 자막 · Live Meeting Subtitle</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='32' y='43' font-size='30' text-anchor='middle' fill='%23f0fdfa' font-family='Arial,sans-serif' font-weight='700'%3ECC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">CC</span>
+        <div class="brand-text">
+          <h1>실시간 미팅 자막</h1>
+          <p class="brand-sub">영어 · 日本語 → 한국어</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="라이트 테마로 전환" title="라이트/다크 테마 전환">☀</button>
+        <button id="settingsBtn" class="ghost-btn" type="button" aria-label="설정 열기" title="번역 엔진·API 키 설정">⚙ 설정</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stage-wrap" aria-label="라이브 자막과 제어">
+        <div class="stage" id="stage">
+          <div class="stage-status">
+            <span class="status-pill" id="statusPill" data-state="idle">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="statusText">대기 중</span>
+            </span>
+            <button class="engine-chip" id="engineChip" type="button" title="번역 엔진 설정 열기">번역: 무료 번역</button>
+          </div>
+          <div class="live" id="liveArea" aria-live="polite">
+            <p class="live-original" id="liveOriginal" hidden></p>
+            <p class="live-translation" id="liveTranslation" data-state="hint">자막 시작을 누르고 말하면 여기에 한국어 자막이 크게 표시됩니다.</p>
+          </div>
+        </div>
+
+        <div class="controls" role="group" aria-label="자막 제어">
+          <div class="control-main">
+            <button class="primary-btn" id="startBtn" type="button">
+              <span class="start-icon" id="startIcon" aria-hidden="true">▶</span>
+              <span id="startLabel">자막 시작</span>
+            </button>
+
+            <div class="control-group grow">
+              <span class="control-label">입력 소스</span>
+              <div class="segmented" id="inputModeGroup" role="radiogroup" aria-label="입력 소스">
+                <button type="button" data-input-mode="mic" role="radio" aria-checked="true">🎙 마이크</button>
+                <button type="button" data-input-mode="tab" role="radio" aria-checked="false">🖥 탭 오디오 <span class="seg-tag">Whisper</span></button>
+              </div>
+            </div>
+
+            <div class="control-group grow">
+              <span class="control-label">언어</span>
+              <div class="segmented" id="langGroup" role="radiogroup" aria-label="인식 언어">
+                <button type="button" data-lang="en-US" role="radio" aria-checked="true">English</button>
+                <button type="button" data-lang="ja-JP" role="radio" aria-checked="false">日本語</button>
+                <button type="button" data-lang="auto" role="radio" aria-checked="false" id="langAutoBtn" title="탭 오디오(Whisper) 모드에서 자동으로 언어를 감지합니다">자동 감지</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <span class="control-label">글자 크기</span>
+              <div class="segmented" id="fontGroup" role="radiogroup" aria-label="글자 크기">
+                <button type="button" data-size="normal" role="radio" aria-checked="true">보통</button>
+                <button type="button" data-size="large" role="radio" aria-checked="false">크게</button>
+                <button type="button" data-size="xlarge" role="radio" aria-checked="false">초대형</button>
+              </div>
+            </div>
+            <div class="control-group">
+              <span class="control-label">원문 표시</span>
+              <button type="button" class="switch" id="showOriginalToggle" role="switch" aria-checked="true" aria-label="원문 표시">
+                <span class="switch-thumb" aria-hidden="true"></span>
+                <span class="switch-text" id="showOriginalText">켬</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="hint" id="sourceHint"></p>
+        </div>
+      </section>
+
+      <section class="log-panel" aria-label="대화 로그">
+        <header class="log-head">
+          <h2>대화 로그 <span class="count" id="logCount">0</span></h2>
+          <div class="log-actions">
+            <button id="copyBtn" class="ghost-btn" type="button" disabled title="전체 대화를 클립보드에 복사">전체 복사</button>
+            <button id="mdBtn" class="ghost-btn" type="button" disabled title="Markdown(.md) 파일로 다운로드">.md</button>
+            <button id="txtBtn" class="ghost-btn" type="button" disabled title="텍스트(.txt) 파일로 다운로드">.txt</button>
+            <button id="clearBtn" class="ghost-btn danger" type="button" disabled title="대화 로그 비우기">비우기</button>
+          </div>
+        </header>
+        <div class="log-list" id="logList" tabindex="0">
+          <p class="log-empty" id="logEmpty">아직 기록된 자막이 없습니다.<br>자막을 시작하면 원문과 한국어 번역이 여기에 카드로 쌓입니다.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="settingsDrawer" aria-label="설정" aria-hidden="true">
+    <header class="drawer-head">
+      <h2>⚙ 설정</h2>
+      <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="설정 닫기">✕</button>
+    </header>
+    <div class="drawer-body">
+      <div class="field">
+        <label for="engineSelect">번역 엔진</label>
+        <select id="engineSelect">
+          <option value="auto">자동 — 키가 있으면 고정확도 AI 번역</option>
+          <option value="openai">OpenAI · gpt-4o-mini</option>
+          <option value="gemini">Google Gemini · gemini-2.0-flash</option>
+          <option value="mymemory">무료 공개 번역 · MyMemory (키 불필요)</option>
+          <option value="none">원문만 보기 (번역 안 함)</option>
+        </select>
+        <p class="field-help">현재 적용: <strong id="activeEngineLabel">무료 번역 (MyMemory)</strong></p>
+      </div>
+
+      <div class="field">
+        <label for="openaiKeyInput">OpenAI API Key <span class="badge">고정확도 번역 + Whisper</span></label>
+        <div class="key-row">
+          <input id="openaiKeyInput" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="openaiHelp">
+          <button type="button" class="ghost-btn" data-reveal="openaiKeyInput" aria-label="OpenAI 키 보기">보기</button>
+        </div>
+        <p class="field-help" id="openaiHelp">gpt-4o-mini 번역과 화상회의 탭 오디오(whisper-1) 인식에 함께 사용됩니다. · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">키 발급</a></p>
+      </div>
+
+      <div class="field">
+        <label for="geminiKeyInput">Gemini API Key <span class="badge">고정확도 번역</span></label>
+        <div class="key-row">
+          <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="geminiHelp">
+          <button type="button" class="ghost-btn" data-reveal="geminiKeyInput" aria-label="Gemini 키 보기">보기</button>
+        </div>
+        <p class="field-help" id="geminiHelp">gemini-2.0-flash로 결제·핀테크 비즈니스 문맥에 맞는 한국어 번역을 합니다. · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></p>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="fallbackCheck" checked>
+        <span>API 키가 없을 때 무료 공개 번역(MyMemory) 사용</span>
+      </label>
+
+      <div class="drawer-actions">
+        <button type="button" class="ghost-btn" id="testTranslateBtn">번역 테스트</button>
+        <button type="button" class="ghost-btn danger" id="clearKeysBtn">저장된 키 삭제</button>
+      </div>
+      <p class="test-result" id="testResult" hidden></p>
+
+      <p class="privacy-note">🔒 API 키는 이 브라우저의 <code>localStorage</code>에만 저장되며 서버로 전송되지 않습니다. 번역·인식 요청은 브라우저에서 OpenAI / Google / MyMemory로 직접 전송됩니다. 공용 PC에서는 사용 후 <strong>저장된 키 삭제</strong>를 눌러 주세요.</p>
+      <p class="privacy-note">💡 무료 번역(MyMemory)은 하루 사용량 한도가 있고 결제·금융 용어 정확도가 낮습니다. 중요한 미팅에서는 OpenAI 또는 Gemini 키를 입력해 주세요.</p>
+    </div>
+  </aside>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
