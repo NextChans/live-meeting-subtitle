@@ -356,7 +356,7 @@
         return cleaned;
       }
       const detail = await readErrorDetail(res);
-      if (isModelUnavailable(res.status, detail) && i < GEMINI_INTERACTIONS_MODELS.length - 1) {
+      if ((isModelUnavailable(res.status, detail) || res.status === 503) && i < GEMINI_INTERACTIONS_MODELS.length - 1) {
         lastError = geminiErrorFrom(res.status, detail);
         continue;
       }
